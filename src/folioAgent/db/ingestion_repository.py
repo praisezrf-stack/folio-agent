@@ -1,3 +1,5 @@
+"""仓库存取"""
+
 from folioAgent.db.store import db_server
 
 

@@ -7,7 +7,8 @@ from folioAgent.config import require_env
 
 def get_current_user(request: Request):
     auth = request.headers.get("Authorization", "")
-    if auth.startswith("Bearer"):
+    print('==== AUTH ====',auth)
+    if not auth.startswith("Bearer "):
         raise HTTPException(401, "缺少登录凭证")
     auth = auth[6:]
     try:

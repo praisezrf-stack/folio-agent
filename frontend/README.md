@@ -1,6 +1,6 @@
 # Folio 前端
 
-独立的 Vue 3 + Vite 项目。只有文档上传、文档问答和引用来源展示，不修改现有 Python 代码。使用普通 JSON 响应，不包含流式输出、登录或聊天记录持久化。打开页面会加载后端文档列表，刷新会清空对话。
+独立的 Vue 3 + Vite 项目。只有文档上传、文档问答和引用来源展示，不修改现有 Python 代码。使用普通 JSON 响应，不包含流式输出或聊天记录持久化。登录后加载后端文档列表，刷新会清空对话；登录状态保存在当前浏览器标签页中。
 
 ## 启动
 
@@ -20,7 +20,7 @@ npm run dev
 
 ### 上传文档
 
-`POST /documents`，前端发送 `multipart/form-data`，文件字段名 `file`。选择多个文件时，前端逐个调用。按当前 `save_doc()` 返回的 ID 元组列表读取上传结果：
+`POST /api/documents`，前端发送 `multipart/form-data`，文件字段名 `file`。选择多个文件时，前端逐个调用。按当前 `save_doc()` 返回的 ID 元组列表读取上传结果：
 
 ```json
 { "code": 200, "content": [[1]], "msg": "上传成功" }
@@ -30,7 +30,7 @@ npm run dev
 
 ### 文档列表
 
-`GET /documents?id=`。当前后端 `id` 为必填查询参数，因此查询全部时显式传空字符串。按当前仅查询 `filename` 的返回格式展示：
+`GET /api/documents?id=`。当前后端 `id` 为必填查询参数，因此查询全部时显式传空字符串。按当前仅查询 `filename` 的返回格式展示：
 
 ```json
 [["产品说明.pdf"], ["项目介绍.md"]]

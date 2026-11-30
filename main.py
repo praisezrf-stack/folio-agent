@@ -1,8 +1,10 @@
-from fastapi import FastAPI, UploadFile, File,Request
+from fastapi import FastAPI
 from folioAgent.api.auth import login, register
+from folioAgent.api.protected import router
 from pydantic import BaseModel
 
 app = FastAPI()
+
 
 class LoginRequest(BaseModel):
     name:str
@@ -22,3 +24,4 @@ def user_login(data:LoginRequest):
 def user_register(data:LoginRequest):
     return register(data.name, data.password)
 
+app.include_router(router)

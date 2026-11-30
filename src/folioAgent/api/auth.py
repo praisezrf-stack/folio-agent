@@ -9,7 +9,7 @@ from folioAgent.config import require_env
 
 
 def make_token(id):
-    payload = {"sub": id, "exp": datetime.now(timezone.utc) + timedelta(hours=24)}
+    payload = {"sub": str(id), "exp": datetime.now(timezone.utc) + timedelta(hours=24)}
     token = jwt.encode(payload, require_env("JWT_SECRET"), algorithm="HS256")
     return token
 

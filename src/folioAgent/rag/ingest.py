@@ -19,7 +19,6 @@ from pathlib import Path
 def parse_doc(upload_url):
     document_ids:list = save_doc(upload_url)
     print("=== 文档存储完成 ===", document_ids)
-    n_md = []
     content_list = []
     for index, file in enumerate(upload_url):
         url = Path(file.get("url"))

@@ -1,6 +1,69 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { askQuestion, getDocuments, uploadDocument } from './api'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { askQuestion, getDocuments, login, uploadDocument } from './api'
+
+const username = ref('')
+const password = ref('')
+const loginError = ref('')
+const loggingIn = ref(false)
+const authenticated = ref(false)
+let expiryTimer
+
+function tokenExpiry(token) {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    return JSON.parse(atob(payload)).exp * 1000 || 0
+  } catch {
+    return 0
+  }
+}
+
+function logout(message = '') {
+  clearTimeout(expiryTimer)
+  sessionStorage.removeItem('folio_token')
+  sessionStorage.removeItem('folio_name')
+  authenticated.value = false
+  documents.value = []
+  messages.value = []
+  question.value = ''
+  error.value = ''
+  password.value = ''
+  loginError.value = message
+}
+
+function startSession(token, name) {
+  const remaining = tokenExpiry(token) - Date.now()
+  if (remaining <= 0) {
+    logout('登录已过期，请重新登录')
+    return false
+  }
+  sessionStorage.setItem('folio_token', token)
+  sessionStorage.setItem('folio_name', name)
+  username.value = name
+  authenticated.value = true
+  expiryTimer = setTimeout(() => logout('登录已过期，请重新登录'), remaining)
+  loadDocuments()
+  return true
+}
+
+async function submitLogin() {
+  if (loggingIn.value) return
+  loggingIn.value = true
+  loginError.value = ''
+  try {
+    const result = await login(username.value.trim(), password.value)
+    password.value = ''
+    startSession(result.token, result.name)
+  } catch (err) {
+    loginError.value = err.message
+  } finally {
+    loggingIn.value = false
+  }
+}
+
+function handleExpired() {
+  logout('登录已失效，请重新登录')
+}
 
 const documents = ref([])
 const messages = ref([])
@@ -13,7 +76,8 @@ const conversation = ref(null)
 const readyDocuments = computed(() => documents.value.filter(doc => doc.status === 'ready'))
 const suggestions = ['总结这些文档的核心内容', '文档中有哪些重要结论？', '提取文档里的关键数据']
 
-onMounted(async () => {
+async function loadDocuments() {
+  loadingDocuments.value = true
   try {
     const rows = await getDocuments()
     documents.value = rows.map(([name]) => ({ name, status: 'saved' }))
@@ -22,11 +86,21 @@ onMounted(async () => {
   } finally {
     loadingDocuments.value = false
   }
+}
+
+onMounted(() => {
+  window.addEventListener('folio-session-expired', handleExpired)
+  const token = sessionStorage.getItem('folio_token')
+  if (token) startSession(token, sessionStorage.getItem('folio_name') || '')
+})
+onUnmounted(() => {
+  window.removeEventListener('folio-session-expired', handleExpired)
+  clearTimeout(expiryTimer)
 })
 
 async function scrollToBottom() {
   await nextTick()
-  conversation.value.scrollTop = conversation.value.scrollHeight
+  if (conversation.value) conversation.value.scrollTop = conversation.value.scrollHeight
 }
 
 async function uploadFiles(event) {
@@ -82,7 +156,21 @@ function clearChat() {
 </script>
 
 <template>
-  <div class="workspace">
+  <main v-if="!authenticated" class="login-page">
+    <section class="login-card">
+      <div class="login-brand"><span class="brand-mark">f.</span> folio</div>
+      <span class="eyebrow">YOUR DOCUMENTS, CONNECTED.</span>
+      <h1>欢迎回来</h1>
+      <p class="login-intro">登录后继续使用你的知识工作台。</p>
+      <form class="login-form" @submit.prevent="submitLogin">
+        <label>用户名<input v-model="username" autocomplete="username" required /></label>
+        <label>密码<input v-model="password" type="password" autocomplete="current-password" required /></label>
+        <p v-if="loginError" class="error" role="alert">{{ loginError }}</p>
+        <button type="submit" :disabled="loggingIn">{{ loggingIn ? '正在登录…' : '登录' }}</button>
+      </form>
+    </section>
+  </main>
+  <div v-else class="workspace">
     <aside class="sidebar">
       <a class="brand" href="./"><span class="brand-mark">f.</span> folio<span class="brand-tag">知识工作台</span></a>
 
@@ -109,7 +197,7 @@ function clearChat() {
     </aside>
 
     <main class="main">
-      <header class="topbar"><div><span class="status-dot"></span>文档问答<span class="topbar-note">RAG CHAT</span></div><button class="clear-button" :disabled="sending || !messages.length" @click="clearChat">↺ 新对话</button></header>
+      <header class="topbar"><div><span class="status-dot"></span>文档问答<span class="topbar-note">RAG CHAT</span></div><div class="topbar-actions"><button class="clear-button" :disabled="sending || !messages.length" @click="clearChat">↺ 新对话</button><span>{{ username }}</span><button class="clear-button" @click="logout()">退出登录</button></div></header>
 
       <div ref="conversation" class="conversation" aria-live="polite" :aria-busy="sending">
         <section v-if="!messages.length" class="welcome">
