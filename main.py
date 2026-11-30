@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File,Request
 from folioAgent.api.auth import login, register
 from pydantic import BaseModel
 
@@ -21,5 +21,4 @@ def user_login(data:LoginRequest):
 @app.post("/register")
 def user_register(data:LoginRequest):
     return register(data.name, data.password)
-
 
