@@ -11,6 +11,11 @@ button:focus-visible, a:focus-visible, .upload-zone:focus-within { outline: 2px 
 .brand-mark { display: grid; place-items: center; width: 34px; height: 36px; color: white; background: #756493; border-radius: 10px; font-family: Georgia, serif; font-size: 30px; }
 .brand-tag { border-left: 1px solid #d5d5cd; padding-left: 11px; margin-left: 4px; font-size: 11px; font-weight: 400; letter-spacing: 1px; color: #8c8d83; }
 .sidebar-heading { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; }
+.conversation-nav { margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid #e1e2da; }
+.conversation-status { margin: 8px 0; color: #73766b; font-size: 12px; }
+.conversation-list { max-height: 150px; overflow-y: auto; list-style: none; margin: 8px 0 0; padding: 0; }
+.conversation-button { width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: #48433e; font-size: 12px; text-align: left; overflow-wrap: anywhere; }
+.conversation-button:hover, .conversation-button[aria-current="true"] { background: #ebe6f3; }
 .count { background: #e6e7df; color: #73766b; padding: 2px 8px; border-radius: 6px; font-size: 11px; }
 .sidebar-description { font-size: 11px; color: #97988e; margin: 10px 0 22px; }
 .upload-zone { display: flex; align-items: center; flex-direction: column; padding: 24px 10px; border: 1px dashed #cbc8d5; border-radius: 12px; background: #f9f8fc; cursor: pointer; transition: background .2s; }

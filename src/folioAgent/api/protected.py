@@ -1,16 +1,35 @@
-from fastapi import APIRouter,Depends
+from fastapi import APIRouter, Depends
 from folioAgent.api.deps import get_current_user
+from folioAgent.db.conversation_repository import get_conversations, create_conversation,get_conversation_messages
+from pydantic import BaseModel
 
-router = APIRouter(prefix="/api",dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
 
 
-@router.get('/documents')
-def upload_doc(id):
-    return {'ok'}
+class Conversation(BaseModel):
+    title: str
 
-@router.post('/conversations')
-def conversations():
-    pass
+
+@router.get("/conversations")
+def get_conversations_list(user_id: int = Depends(get_current_user)):
+    if not user_id:
+        return {"code": 400, "msg": "缺少user"}
+    conversations = [
+        {"title": conversation[1], id: conversation[0]}
+        for conversation in get_conversations(user_id)
+    ]
+    return {"code": 200, "msg": conversations}
+
+
+@router.post("/conversations")
+def add_conversation(params: Conversation, user_id: int = Depends(get_current_user)):
+    id, title = create_conversation(user_id, params)
+    return {"code": 200, "msg": {id, title}}
+
+@router.get("/api/conversations/{id}/messages")
+def get_messages(conversation_id:int,user_id: int = Depends(get_current_user)):
+    messages = get_conversation_messages(user_id,conversation_id)
+    return {"code": 200, "msg":messages}
 
 """
 然后做会话 CRUD（这才是 T4 的核心）：

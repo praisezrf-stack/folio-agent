@@ -6,11 +6,29 @@ async function request(path, options) {
   if (token && path !== '/login') headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(`${baseUrl}${path}`, { ...options, headers })
   if (!response.ok) {
-    if (response.status === 401 && path !== '/login') window.dispatchEvent(new Event('folio-session-expired'))
+    if (response.status === 401 && path !== '/login' && token === sessionStorage.getItem('folio_token')) {
+      window.dispatchEvent(new Event('folio-session-expired'))
+    }
     const result = await response.json().catch(() => ({}))
     throw new Error(result.detail || `请求失败（${response.status}），请检查接口服务`)
   }
   return response.json()
+}
+
+export function createConversation(title) {
+  return request('/api/conversations', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  })
+}
+
+export function getConversations() {
+  return request('/api/conversations')
+}
+
+export function getConversationMessages(id) {
+  return request(`/api/conversations/${encodeURIComponent(id)}/messages`)
 }
 
 export async function uploadDocument(file) {

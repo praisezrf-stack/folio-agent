@@ -1,6 +1,9 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { askQuestion, getDocuments, login, uploadDocument } from './api'
+import {
+  askQuestion, createConversation, getConversationMessages, getConversations,
+  getDocuments, login, uploadDocument,
+} from './api'
 
 const username = ref('')
 const password = ref('')
@@ -8,6 +11,7 @@ const loginError = ref('')
 const loggingIn = ref(false)
 const authenticated = ref(false)
 let expiryTimer
+let sessionVersion = 0
 
 function tokenExpiry(token) {
   try {
@@ -19,11 +23,17 @@ function tokenExpiry(token) {
 }
 
 function logout(message = '') {
+  sessionVersion++
   clearTimeout(expiryTimer)
   sessionStorage.removeItem('folio_token')
   sessionStorage.removeItem('folio_name')
   authenticated.value = false
   documents.value = []
+  documentsError.value = ''
+  conversations.value = []
+  activeConversation.value = null
+  conversationError.value = ''
+  conversationBusy.value = false
   messages.value = []
   question.value = ''
   error.value = ''
@@ -43,6 +53,7 @@ function startSession(token, name) {
   authenticated.value = true
   expiryTimer = setTimeout(() => logout('登录已过期，请重新登录'), remaining)
   loadDocuments()
+  loadConversations()
   return true
 }
 
@@ -70,22 +81,74 @@ const messages = ref([])
 const question = ref('')
 const uploading = ref(false)
 const loadingDocuments = ref(true)
+const documentsError = ref('')
 const sending = ref(false)
 const error = ref('')
 const conversation = ref(null)
+const conversations = ref([])
+const activeConversation = ref(null)
+const conversationBusy = ref(false)
+const conversationError = ref('')
 const readyDocuments = computed(() => documents.value.filter(doc => doc.status === 'ready'))
 const suggestions = ['总结这些文档的核心内容', '文档中有哪些重要结论？', '提取文档里的关键数据']
 
 async function loadDocuments() {
+  const version = sessionVersion
   loadingDocuments.value = true
+  documentsError.value = ''
   try {
     const rows = await getDocuments()
-    documents.value = rows.map(([name]) => ({ name, status: 'saved' }))
+    if (version === sessionVersion) documents.value = rows.map(([name]) => ({ name, status: 'saved' }))
   } catch (err) {
-    error.value = err.message
+    if (version === sessionVersion) documentsError.value = err.message
   } finally {
-    loadingDocuments.value = false
+    if (version === sessionVersion) loadingDocuments.value = false
   }
+}
+
+async function updateConversations(action) {
+  if (conversationBusy.value || sending.value) return
+  const version = sessionVersion
+  conversationBusy.value = true
+  conversationError.value = ''
+  try {
+    await action(() => version === sessionVersion)
+  } catch (err) {
+    if (version === sessionVersion) conversationError.value = err.message
+  } finally {
+    if (version === sessionVersion) conversationBusy.value = false
+  }
+}
+
+function loadConversations() {
+  return updateConversations(async isCurrent => {
+    const rows = await getConversations()
+    if (isCurrent()) conversations.value = rows
+  })
+}
+
+function showConversation(item, history) {
+  activeConversation.value = item
+  messages.value = history
+  question.value = ''
+  error.value = ''
+  scrollToBottom()
+}
+
+function newConversation() {
+  return updateConversations(async isCurrent => {
+    const item = await createConversation('新会话')
+    if (!isCurrent()) return
+    conversations.value.unshift(item)
+    showConversation(item, [])
+  })
+}
+
+function openConversation(item) {
+  return updateConversations(async isCurrent => {
+    const history = await getConversationMessages(item.id)
+    if (isCurrent()) showConversation(item, history)
+  })
 }
 
 onMounted(() => {
@@ -125,7 +188,7 @@ async function uploadFiles(event) {
 
 async function sendQuestion(text = question.value) {
   const content = text.trim()
-  if (!content || sending.value || !readyDocuments.value.length) return
+  if (!content || sending.value || conversationBusy.value || !readyDocuments.value.length) return
   const history = messages.value.map(({ role, content }) => ({ role, content }))
   messages.value.push({ role: 'user', content })
   question.value = ''
@@ -149,10 +212,6 @@ function handleEnter(event) {
   sendQuestion()
 }
 
-function clearChat() {
-  messages.value = []
-  error.value = ''
-}
 </script>
 
 <template>
@@ -174,6 +233,26 @@ function clearChat() {
     <aside class="sidebar">
       <a class="brand" href="./"><span class="brand-mark">f.</span> folio<span class="brand-tag">知识工作台</span></a>
 
+      <section class="conversation-nav" aria-label="我的会话" :aria-busy="conversationBusy">
+        <div class="sidebar-heading">
+          <span>我的会话</span>
+          <button class="clear-button" :disabled="conversationBusy || sending" @click="newConversation">＋ 新建</button>
+        </div>
+        <p v-if="conversationError" class="error" role="alert">{{ conversationError }}</p>
+        <p v-if="conversationBusy" class="conversation-status" role="status">正在加载会话…</p>
+        <p v-else-if="!conversations.length && !conversationError" class="conversation-status">还没有会话</p>
+        <ul v-if="conversations.length" class="conversation-list">
+          <li v-for="item in conversations" :key="item.id">
+            <button
+              class="conversation-button"
+              :aria-current="item.id === activeConversation?.id ? 'true' : undefined"
+              :disabled="conversationBusy || sending"
+              @click="openConversation(item)"
+            >{{ item.title }}</button>
+          </li>
+        </ul>
+      </section>
+
       <div class="sidebar-heading"><span>我的文档</span><span class="count">{{ documents.filter(doc => doc.status !== 'error').length }}</span></div>
       <p class="sidebar-description">让知识有迹可循，让答案有所依据。</p>
 
@@ -185,6 +264,7 @@ function clearChat() {
       </label>
 
       <div v-if="loadingDocuments" class="documents-empty">正在加载文档…</div>
+      <p v-else-if="documentsError" class="error" role="status">{{ documentsError }}</p>
       <div v-else-if="!documents.length" class="documents-empty">还没有文档<br /><span>上传后，就可以开始提问了</span></div>
       <ul v-else class="document-list">
         <li v-for="(doc, index) in documents" :key="index" class="document">
@@ -197,9 +277,9 @@ function clearChat() {
     </aside>
 
     <main class="main">
-      <header class="topbar"><div><span class="status-dot"></span>文档问答<span class="topbar-note">RAG CHAT</span></div><div class="topbar-actions"><button class="clear-button" :disabled="sending || !messages.length" @click="clearChat">↺ 新对话</button><span>{{ username }}</span><button class="clear-button" @click="logout()">退出登录</button></div></header>
+      <header class="topbar"><div><span class="status-dot"></span>{{ activeConversation?.title || '文档问答' }}<span class="topbar-note">RAG CHAT</span></div><div class="topbar-actions"><span>{{ username }}</span><button class="clear-button" @click="logout()">退出登录</button></div></header>
 
-      <div ref="conversation" class="conversation" aria-live="polite" :aria-busy="sending">
+      <div ref="conversation" class="conversation" aria-live="polite" :aria-busy="sending || conversationBusy">
         <section v-if="!messages.length" class="welcome">
           <div class="welcome-icon" aria-hidden="true">✦</div>
           <span class="eyebrow">YOUR DOCUMENTS, CONNECTED.</span>
