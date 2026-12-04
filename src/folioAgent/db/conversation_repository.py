@@ -29,6 +29,7 @@ def get_conversations(user_id: int) -> list[tuple[int, str]]:
 def get_conversation_messages(
     user_id: int, conversation_id: int
 ) -> list[tuple[int, str, str]] | None:
+    """获取会话消息"""
     rows = db_server.execute(
         """
         SELECT messages.id, messages.role, messages.content
@@ -42,3 +43,11 @@ def get_conversation_messages(
     if not rows:
         return None
     return [(message_id, role, content) for message_id, role, content in rows if message_id is not None]
+
+
+def save_message():
+   return db_server.execute("""
+INSERT INTO messages (role,content,conversation_id)
+VALUES (%s,%s,%s)
+RETURNING id
+""")

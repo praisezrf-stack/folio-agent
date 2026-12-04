@@ -15,7 +15,7 @@ def get_conversations_list(user_id: int = Depends(get_current_user)):
     if not user_id:
         return {"code": 400, "msg": "缺少user"}
     conversations = [
-        {"title": conversation[1], id: conversation[0]}
+        {"title": conversation[1], "id": conversation[0]}
         for conversation in get_conversations(user_id)
     ]
     return {"code": 200, "msg": conversations}
@@ -23,21 +23,49 @@ def get_conversations_list(user_id: int = Depends(get_current_user)):
 
 @router.post("/conversations")
 def add_conversation(params: Conversation, user_id: int = Depends(get_current_user)):
-    id, title = create_conversation(user_id, params)
-    return {"code": 200, "msg": {id, title}}
+    id, title = create_conversation(user_id, params.title)
+    return {"code": 200, "msg": {"id":id, "title":title}}
 
-@router.get("/api/conversations/{id}/messages")
-def get_messages(conversation_id:int,user_id: int = Depends(get_current_user)):
-    messages = get_conversation_messages(user_id,conversation_id)
+@router.get("/conversations/{id}/messages")
+def get_messages(id,user_id: int = Depends(get_current_user)):
+    messages = get_conversation_messages(user_id,id)
     return {"code": 200, "msg":messages}
 
+@router.post('/chat')
+def chat():
+    pass
+
+
 """
-然后做会话 CRUD（这才是 T4 的核心）：
+改造 M1 的 ask.py：把命令行脚本变成可被调用的函数
 
-新建 src/folioAgent/db/conversation_repository.py：建会话、列会话、取消息三个函数。取消息时 SQL 必须 JOIN users 并带 user_id 条件——防越权（A 用户拿 B 的会话 id 查不到）
-protected.py 里把假接口换成真接口：POST /api/conversations（建）、GET /api/conversations（列）、GET /api/conversations/{id}/messages（取消息），都靠 Depends(get_current_user) 拿到 user_id
-顺手把路径 /api/documents 那个假接口删了，返回也别再用 {'ok'}
-自测：带 token 建一个会话 → 列表能看到它 → 库里 conversations 从 0 变 1 → 再拿这个 id 取消息（现在应该是空列表）。
+现在是 while 循环直接跑。把核心逻辑抽成：
 
+python
 
+def answer(question: str) -> str:
+    context = retrieve(question)      # 你已有的检索
+    if not context:
+        return "资料中未提及：知识库中没有相关内容。"
+    ...拼 prompt → create_model().invoke(...)...
+    return 答案文本
+原来的 while 循环放进 if __name__ == "__&#8203;main__": 里继续用。另外把顶层 emb = get_embedder() 改成函数内懒加载（老朋友了，M2 后端 import 它会加载 2GB 模型）。
+
+② conversation_repository.py 加一个 save_message(conversation_id, role, content)
+
+就是往 messages 表 INSERT。
+
+③ protected.py 加 /api/chat 接口
+
+plaintext
+
+请求：{"conversation_id": 1, "question": "什么是 checkpointer？"}
+流程：
+  1. 先验证这个会话属于当前用户（拿 conversation_id + user_id 查一次，查不到 404）——又一次 IDOR 防护
+  2. answer(question) 拿到答案
+  3. save_message 两次：一条 role=user 存问题，一条 role=assistant 存答案
+  4. 返回答案
+验收：带 token 发一个 chat 请求 → 返回带引用的答案 → 查该会话的 messages → 能看到一问一答两条记录。
+
+这一步过了，你的项目就从“各自为战的命令行工具 + API”变成真正的后端服务了。改完贴输出，或者卡在哪一步直接说。
 """
