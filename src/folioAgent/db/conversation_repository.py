@@ -45,9 +45,9 @@ def get_conversation_messages(
     return [(message_id, role, content) for message_id, role, content in rows if message_id is not None]
 
 
-def save_message():
+def save_message(role,content,conversation_id):
    return db_server.execute("""
 INSERT INTO messages (role,content,conversation_id)
 VALUES (%s,%s,%s)
 RETURNING id
-""")
+""",(role,content,conversation_id))

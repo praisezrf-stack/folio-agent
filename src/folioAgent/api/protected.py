@@ -1,13 +1,25 @@
 from fastapi import APIRouter, Depends
 from folioAgent.api.deps import get_current_user
-from folioAgent.db.conversation_repository import get_conversations, create_conversation,get_conversation_messages
+from folioAgent.db.conversation_repository import (
+    get_conversations,
+    create_conversation,
+    get_conversation_messages,
+    save_message,
+)
 from pydantic import BaseModel
+from folioAgent.rag.ask import ask
+from langchain.messages import HumanMessage, AIMessage
 
 router = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
 
 
 class Conversation(BaseModel):
     title: str
+
+
+class Messages(BaseModel):
+    content: str
+    conversation_id: int
 
 
 @router.get("/conversations")
@@ -24,16 +36,31 @@ def get_conversations_list(user_id: int = Depends(get_current_user)):
 @router.post("/conversations")
 def add_conversation(params: Conversation, user_id: int = Depends(get_current_user)):
     id, title = create_conversation(user_id, params.title)
-    return {"code": 200, "msg": {"id":id, "title":title}}
+    return {"code": 200, "msg": {"id": id, "title": title}}
+
 
 @router.get("/conversations/{id}/messages")
-def get_messages(id,user_id: int = Depends(get_current_user)):
-    messages = get_conversation_messages(user_id,id)
-    return {"code": 200, "msg":messages}
+def get_messages(id, user_id: int = Depends(get_current_user)):
+    messages = get_conversation_messages(user_id, id)
+    return {"code": 200, "msg": messages}
 
-@router.post('/chat')
-def chat():
-    pass
+
+@router.post("/chat")
+def chat(params: Messages):
+    aswer = ask(params.content)
+    messages = [
+        {"role": "user", "content": params.content},
+        {"role": "assistant", "content": aswer},
+    ]
+    if aswer:
+        for msg in messages:
+            print("=== msg ===", msg)
+            save_message(
+                role=msg["role"],
+                content=msg["content"],
+                conversation_id=params.conversation_id,
+            )
+    return {"code": 200, "msg": aswer}
 
 
 """

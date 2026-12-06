@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
   askQuestion, createConversation, getConversationMessages, getConversations,
   getDocuments, login, uploadDocument,
@@ -34,6 +34,7 @@ function logout(message = '') {
   activeConversation.value = null
   conversationError.value = ''
   conversationBusy.value = false
+  sending.value = false
   messages.value = []
   question.value = ''
   error.value = ''
@@ -89,8 +90,7 @@ const conversations = ref([])
 const activeConversation = ref(null)
 const conversationBusy = ref(false)
 const conversationError = ref('')
-const readyDocuments = computed(() => documents.value.filter(doc => doc.status === 'ready'))
-const suggestions = ['总结这些文档的核心内容', '文档中有哪些重要结论？', '提取文档里的关键数据']
+const suggestions = ['知识库里有哪些核心内容？', '资料中有哪些重要结论？', '提取资料里的关键数据']
 
 async function loadDocuments() {
   const version = sessionVersion
@@ -188,21 +188,33 @@ async function uploadFiles(event) {
 
 async function sendQuestion(text = question.value) {
   const content = text.trim()
-  if (!content || sending.value || conversationBusy.value || !readyDocuments.value.length) return
-  const history = messages.value.map(({ role, content }) => ({ role, content }))
+  if (!content || sending.value || conversationBusy.value) return
+  const version = sessionVersion
   messages.value.push({ role: 'user', content })
   question.value = ''
   sending.value = true
   error.value = ''
   scrollToBottom()
   try {
-    const result = await askQuestion(content, readyDocuments.value.map(doc => doc.id), history)
-    messages.value.push({ role: 'assistant', content: result.answer, sources: result.sources })
+    if (!activeConversation.value) {
+      const item = await createConversation('新会话')
+      if (version !== sessionVersion) return
+      conversations.value.unshift(item)
+      activeConversation.value = item
+    }
+    const result = await askQuestion(content, activeConversation.value.id)
+    if (version === sessionVersion) messages.value.push({ role: 'assistant', ...result })
   } catch (err) {
-    error.value = err.message
+    if (version === sessionVersion) {
+      messages.value.pop()
+      question.value = content
+      error.value = err.message
+    }
   } finally {
-    sending.value = false
-    scrollToBottom()
+    if (version === sessionVersion) {
+      sending.value = false
+      scrollToBottom()
+    }
   }
 }
 
@@ -265,7 +277,7 @@ function handleEnter(event) {
 
       <div v-if="loadingDocuments" class="documents-empty">正在加载文档…</div>
       <p v-else-if="documentsError" class="error" role="status">{{ documentsError }}</p>
-      <div v-else-if="!documents.length" class="documents-empty">还没有文档<br /><span>上传后，就可以开始提问了</span></div>
+      <div v-else-if="!documents.length" class="documents-empty">还没有上传文档</div>
       <ul v-else class="document-list">
         <li v-for="(doc, index) in documents" :key="index" class="document">
           <span class="file-icon" aria-hidden="true">▤</span>
@@ -284,9 +296,8 @@ function handleEnter(event) {
           <div class="welcome-icon" aria-hidden="true">✦</div>
           <span class="eyebrow">YOUR DOCUMENTS, CONNECTED.</span>
           <h1>和你的知识，聊一聊。</h1>
-          <p>上传文档，提出问题。<br />从散落的信息里，找到有依据的答案。</p>
-          <div class="suggestions"><button v-for="suggestion in suggestions" :key="suggestion" :disabled="!readyDocuments.length" @click="sendQuestion(suggestion)"><span>{{ suggestion }}</span><span aria-hidden="true">↗</span></button></div>
-          <span class="welcome-hint">{{ readyDocuments.length ? '文档已就绪，试着问一个问题' : '从左侧上传第一份文档，开始探索' }}</span>
+          <p>直接提问，Folio 会从知识库中查找相关资料。</p>
+          <div class="suggestions"><button v-for="suggestion in suggestions" :key="suggestion" :disabled="conversationBusy || sending" @click="sendQuestion(suggestion)"><span>{{ suggestion }}</span><span aria-hidden="true">↗</span></button></div>
         </section>
 
         <div v-else class="messages">
@@ -303,8 +314,8 @@ function handleEnter(event) {
       <div class="composer-area">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <form class="composer" @submit.prevent="sendQuestion()">
-          <textarea v-model="question" rows="2" aria-label="你的问题" :placeholder="readyDocuments.length ? '关于这些文档，你想了解什么？' : '先上传文档，再开始提问…'" :disabled="sending || !readyDocuments.length" @keydown.enter="handleEnter"></textarea>
-          <div class="composer-bottom"><span><span class="context-dot"></span>{{ readyDocuments.length ? `参考 ${readyDocuments.length} 份文档` : '等待上传文档' }}</span><button type="submit" class="send-button" :disabled="sending || !question.trim() || !readyDocuments.length" aria-label="发送问题">↑</button></div>
+          <textarea v-model="question" rows="2" aria-label="你的问题" placeholder="输入你想问的问题…" :disabled="conversationBusy || sending" @keydown.enter="handleEnter"></textarea>
+          <div class="composer-bottom"><span><span class="context-dot"></span>知识库问答</span><button type="submit" class="send-button" :disabled="conversationBusy || sending || !question.trim()" aria-label="发送问题">↑</button></div>
         </form>
         <p class="composer-hint">Enter 发送 · Shift + Enter 换行<span>回答由 AI 生成，请结合原文核实</span></p>
       </div>

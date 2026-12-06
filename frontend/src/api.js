@@ -15,8 +15,14 @@ async function request(path, options) {
   return response.json()
 }
 
+async function conversationRequest(path, options) {
+  const result = await request(path, options)
+  if (result.code !== 200) throw new Error(result.msg || '会话请求失败')
+  return result.msg
+}
+
 export function createConversation(title) {
-  return request('/api/conversations', {
+  return conversationRequest('/api/conversations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title }),
@@ -24,11 +30,12 @@ export function createConversation(title) {
 }
 
 export function getConversations() {
-  return request('/api/conversations')
+  return conversationRequest('/api/conversations')
 }
 
-export function getConversationMessages(id) {
-  return request(`/api/conversations/${encodeURIComponent(id)}/messages`)
+export async function getConversationMessages(id) {
+  const rows = await conversationRequest(`/api/conversations/${encodeURIComponent(id)}/messages`)
+  return (rows ?? []).map(([, role, content]) => ({ role, content }))
 }
 
 export async function uploadDocument(file) {
@@ -43,12 +50,13 @@ export function getDocuments(id = '') {
   return request(`/api/documents?${new URLSearchParams({ id })}`)
 }
 
-export function askQuestion(question, documentIds, history) {
-  return request('/api/chat', {
+export async function askQuestion(content, conversationId) {
+  const result = await conversationRequest('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, document_ids: documentIds, history }),
+    body: JSON.stringify({ content, conversation_id: conversationId }),
   })
+  return { content: result.answer, sources: result.sources }
 }
 
 export async function login(name, password) {
