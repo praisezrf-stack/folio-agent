@@ -48,6 +48,11 @@ def get_messages(id, user_id: int = Depends(get_current_user)):
 @router.post("/chat")
 def chat(params: Messages):
     aswer = ask(params.content)
+    user_id = Depends(get_current_user)
+    rows = get_conversation_messages(user_id,params.conversation_id)
+    if not rows:
+        return {"code": 400, "msg": '获取会话失败'} 
+    # user和会话是不是绑定的
     messages = [
         {"role": "user", "content": params.content},
         {"role": "assistant", "content": aswer},

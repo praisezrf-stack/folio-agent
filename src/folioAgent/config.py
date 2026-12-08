@@ -10,7 +10,7 @@ upload_url = []
 
 
 def get_doc():
-    path = Path("/Users/fang/learning/folio-agent/data/corpus")
+    path = Path("H:\learning\LuckLab\data\corpus")
     for item in path.iterdir():
         upload_url.append(
             {
